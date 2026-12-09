@@ -12,6 +12,18 @@ macro_rules! ser_scalar_value {
         }
     };
 }
+macro_rules! ser_float_value {
+    ($typ: ty) => {
+        impl serde::Serialize for $typ {
+            fn serialize<S>(&self, ser: S) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                serde::Serialize::serialize(&pbjson::private::FloatSerialize(self.value), ser)
+            }
+        }
+    };
+}
 macro_rules! deser_scalar_value {
     ($typ: ty) => {
         impl<'de> serde::Deserialize<'de> for $typ {
@@ -94,9 +106,9 @@ ser_scalar_value!(crate::BoolValue);
 deser_scalar_value!(crate::BoolValue);
 ser_bytes_value!(crate::BytesValue);
 deser_bytes_value!(crate::BytesValue);
-ser_scalar_value!(crate::DoubleValue);
+ser_float_value!(crate::DoubleValue);
 deser_number_value!(crate::DoubleValue);
-ser_scalar_value!(crate::FloatValue);
+ser_float_value!(crate::FloatValue);
 deser_number_value!(crate::FloatValue);
 ser_scalar_value!(crate::Int32Value);
 deser_number_value!(crate::Int32Value);

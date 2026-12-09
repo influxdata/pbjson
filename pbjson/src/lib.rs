@@ -98,6 +98,47 @@ pub mod private {
         }
     }
 
+    /// Used to serialize a `float` or `double` as the protobuf JSON mapping requires: a number,
+    /// or the string `"NaN"`, `"Infinity"` or `"-Infinity"` for a value that is not finite
+    #[derive(Debug, Copy, Clone, PartialOrd, PartialEq)]
+    pub struct FloatSerialize<T>(pub T);
+
+    impl serde::Serialize for FloatSerialize<f64> {
+        fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+        where
+            S: serde::Serializer,
+        {
+            match non_finite(self.0) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.serialize_f64(self.0),
+            }
+        }
+    }
+
+    impl serde::Serialize for FloatSerialize<f32> {
+        fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+        where
+            S: serde::Serializer,
+        {
+            match non_finite(f64::from(self.0)) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.serialize_f32(self.0),
+            }
+        }
+    }
+
+    fn non_finite(value: f64) -> Option<&'static str> {
+        if value.is_nan() {
+            Some("NaN")
+        } else if value == f64::INFINITY {
+            Some("Infinity")
+        } else if value == f64::NEG_INFINITY {
+            Some("-Infinity")
+        } else {
+            None
+        }
+    }
+
     #[derive(Debug, Copy, Clone, PartialOrd, PartialEq, Hash, Ord, Eq)]
     pub struct BytesDeserialize<T>(pub T);
 
@@ -116,6 +157,29 @@ pub mod private {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn test_float_serialize() {
+            let json = |value: f64| serde_json::to_string(&FloatSerialize(value)).unwrap();
+            assert_eq!(json(1.5), "1.5");
+            assert_eq!(json(-0.0), "-0.0");
+            assert_eq!(json(f64::NAN), r#""NaN""#);
+            assert_eq!(json(f64::INFINITY), r#""Infinity""#);
+            assert_eq!(json(f64::NEG_INFINITY), r#""-Infinity""#);
+
+            let json = |value: f32| serde_json::to_string(&FloatSerialize(value)).unwrap();
+            assert_eq!(json(1.5), "1.5");
+            assert_eq!(json(f32::NAN), r#""NaN""#);
+            assert_eq!(json(f32::INFINITY), r#""Infinity""#);
+            assert_eq!(json(f32::NEG_INFINITY), r#""-Infinity""#);
+
+            // What is written is read back
+            for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.1] {
+                let encoded = serde_json::to_string(&FloatSerialize(value)).unwrap();
+                let decoded: NumberDeserialize<f64> = serde_json::from_str(&encoded).unwrap();
+                assert!(decoded.0 == value || (value.is_nan() && decoded.0.is_nan()));
+            }
+        }
         use base64::Engine;
         use bytes::Bytes;
         use rand::prelude::*;

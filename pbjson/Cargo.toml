@@ -16,3 +16,4 @@ serde.workspace = true
 [dev-dependencies]
 bytes.workspace = true
 rand.workspace = true
+serde_json.workspace = true

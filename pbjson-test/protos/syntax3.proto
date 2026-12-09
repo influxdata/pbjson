@@ -112,3 +112,17 @@ message KitchenSink {
   repeated google.protobuf.Int32Value repeated_int32_value = 57;
   map<string, google.protobuf.Int32Value> map_int32_value = 58;
 }
+
+// https://github.com/influxdata/pbjson/issues/106
+message Floats {
+  double double = 1;
+  float float = 2;
+  repeated double many = 3;
+  optional double maybe = 4;
+  map<string, double> dict = 5;
+  oneof choice {
+    double single = 6;
+  }
+  google.protobuf.DoubleValue wrapped = 7;
+  google.protobuf.FloatValue wrapped32 = 8;
+}

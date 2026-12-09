@@ -805,4 +805,69 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    fn test_non_finite_floats() -> Result<(), Box<dyn Error>> {
+        // https://github.com/influxdata/pbjson/issues/106: the protobuf JSON mapping writes a float
+        // or a double that is not finite as "NaN", "Infinity" or "-Infinity", never as null
+        let floats = Floats {
+            double: f64::NAN,
+            float: f32::INFINITY,
+            many: vec![f64::NEG_INFINITY, 1.5],
+            maybe: Some(f64::INFINITY),
+            dict: [("a".to_string(), f64::NAN)].into_iter().collect(),
+            choice: Some(floats::Choice::Single(f64::NEG_INFINITY)),
+            wrapped: Some(f64::NAN.into()),
+            wrapped32: Some(f32::NEG_INFINITY.into()),
+        };
+
+        let encoded = serde_json::to_value(&floats)?;
+        assert_eq!(encoded["double"], "NaN");
+        assert_eq!(encoded["float"], "Infinity");
+        assert_eq!(encoded["many"], serde_json::json!(["-Infinity", 1.5]));
+        assert_eq!(encoded["maybe"], "Infinity");
+        assert_eq!(encoded["dict"], serde_json::json!({"a": "NaN"}));
+        assert_eq!(encoded["single"], "-Infinity");
+        assert_eq!(encoded["wrapped"], "NaN");
+        assert_eq!(encoded["wrapped32"], "-Infinity");
+
+        // What is written is read back
+        let decoded: Floats = serde_json::from_value(encoded)?;
+        assert!(decoded.double.is_nan());
+        assert_eq!(decoded.float, f32::INFINITY);
+        assert_eq!(decoded.many[0], f64::NEG_INFINITY);
+        assert_eq!(decoded.many[1], 1.5);
+        assert_eq!(decoded.maybe, Some(f64::INFINITY));
+        assert!(decoded.dict["a"].is_nan());
+        assert_eq!(
+            decoded.choice,
+            Some(floats::Choice::Single(f64::NEG_INFINITY))
+        );
+        assert!(decoded.wrapped.unwrap().value.is_nan());
+        assert_eq!(decoded.wrapped32.unwrap().value, f32::NEG_INFINITY);
+
+        // Finite values stay numbers
+        let finite = Floats {
+            double: 0.1,
+            float: -2.5,
+            many: vec![3.0],
+            maybe: Some(4.25),
+            dict: [("a".to_string(), 5.5)].into_iter().collect(),
+            choice: Some(floats::Choice::Single(6.0)),
+            wrapped: Some(7.0.into()),
+            wrapped32: Some(8.5.into()),
+        };
+        let encoded = serde_json::to_value(&finite)?;
+        assert_eq!(encoded["double"], 0.1);
+        assert_eq!(encoded["float"], -2.5);
+        assert_eq!(encoded["many"], serde_json::json!([3.0]));
+        assert_eq!(encoded["maybe"], 4.25);
+        assert_eq!(encoded["dict"], serde_json::json!({"a": 5.5}));
+        assert_eq!(encoded["single"], 6.0);
+        assert_eq!(encoded["wrapped"], 7.0);
+        assert_eq!(encoded["wrapped32"], 8.5);
+        assert_eq!(serde_json::from_value::<Floats>(encoded)?, finite);
+
+        Ok(())
+    }
 }

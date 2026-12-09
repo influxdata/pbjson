@@ -282,6 +282,8 @@ fn write_serialize_variable<W: Write>(
                 value_type.as_ref(),
                 FieldType::Scalar(ScalarType::I64)
                     | FieldType::Scalar(ScalarType::U64)
+                    | FieldType::Scalar(ScalarType::F32)
+                    | FieldType::Scalar(ScalarType::F64)
                     | FieldType::Scalar(ScalarType::Bytes)
                     | FieldType::Enum(_)
             ) =>
@@ -298,6 +300,13 @@ fn write_serialize_variable<W: Write>(
                     writeln!(
                         writer,
                         "{}.map(|(k, v)| (k, v.to_string())).collect();",
+                        Indent(indent + 1)
+                    )?;
+                }
+                FieldType::Scalar(ScalarType::F32) | FieldType::Scalar(ScalarType::F64) => {
+                    writeln!(
+                        writer,
+                        "{}.map(|(k, v)| (k, pbjson::private::FloatSerialize(*v))).collect();",
                         Indent(indent + 1)
                     )?;
                 }
@@ -341,6 +350,33 @@ fn write_serialize_variable<W: Write>(
     }
 }
 
+/// A `float` or `double` is a number, or `"NaN"`, `"Infinity"` or `"-Infinity"` when it is not
+/// finite: serde_json would write `null` for those, which no reader takes back
+fn write_serialize_float_variable<W: Write>(
+    indent: usize,
+    field_modifier: FieldModifier,
+    variable: Variable<'_>,
+    field_name: &str,
+    writer: &mut W,
+) -> Result<()> {
+    match field_modifier {
+        FieldModifier::Repeated => writeln!(
+            writer,
+            "{}struct_ser.serialize_field(\"{}\", &{}.iter().copied().map(pbjson::private::FloatSerialize).collect::<Vec<_>>())?;",
+            Indent(indent),
+            field_name,
+            variable.raw,
+        ),
+        _ => writeln!(
+            writer,
+            "{}struct_ser.serialize_field(\"{}\", &pbjson::private::FloatSerialize({}))?;",
+            Indent(indent),
+            field_name,
+            variable.as_unref,
+        ),
+    }
+}
+
 fn write_serialize_scalar_variable<W: Write>(
     indent: usize,
     scalar: ScalarType,
@@ -352,6 +388,15 @@ fn write_serialize_scalar_variable<W: Write>(
     let conversion = match scalar {
         ScalarType::I64 | ScalarType::U64 => "ToString::to_string",
         ScalarType::Bytes => "pbjson::private::base64::encode",
+        ScalarType::F32 | ScalarType::F64 => {
+            return write_serialize_float_variable(
+                indent,
+                field_modifier,
+                variable,
+                field_name,
+                writer,
+            );
+        }
         _ => {
             return writeln!(
                 writer,
