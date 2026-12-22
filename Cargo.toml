@@ -12,6 +12,7 @@ resolver = "3"
 version = "0.9.0"
 edition = "2024"
 license = "MIT"
+license-file = "LICENSE"
 keywords = ["protobuf", "json", "serde"]
 categories = ["encoding"]
 repository = "https://github.com/influxdata/pbjson"
